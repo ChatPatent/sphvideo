@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
+  <meta name="description" content="视频号视频分类目录" />
+  <title>请输入访问密码</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+
+<div id="sph-boot">正在打开…</div>
+
+<!-- 仅当本机没有有效验证时才显示 -->
+<div id="gate">
+  <div class="gate-card">
+    <div class="gate-badge">🔒</div>
+    <h1>请输入访问密码</h1>
+    <form id="gate-form" autocomplete="off">
+      <input id="pass" name="pass" type="password" autocomplete="new-password"
+             spellcheck="false" autocapitalize="off" required placeholder="请输入密码" />
+      <button class="btn primary" id="gate-btn" type="submit">验证并进入</button>
+    </form>
+    <p id="gate-msg" role="alert"></p>
+    <div class="gate-foot">
+      <a href="#" id="reset-link">重置密码</a>
+    </div>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <header class="site-head">
+    <div class="wrap">
+      <h1>专利实务视频 · 分类目录</h1>
+      <p class="sub">按主题分类整理，可直接在网页观看、检索与对照英文逐字稿。</p>
+      <div class="meta">
+        <span class="pill">专利评估交易谈判</span>
+        <span class="pill plain" id="count-pill">目录加载中</span>
+        <span class="pill plain">分类目录 · 中英双语</span>
+        <button class="pill plain" id="site-lock" type="button">🔒 退出验证</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="搜索标题、主题词或法条，例如：Alice、再颁、陪审团" autocomplete="off" />
+    </div>
+    <div class="chips lang-chips" id="lang-chips"></div>
+    <div class="chips" id="chips"></div>
+    <div id="list"></div>
+  </main>
+</div>
+
+<script src="assets/reset-mail.js"></script>
+<script src="assets/site-gate.js"></script>
+<script src="assets/classify.js"></script>
+<script src="assets/title-editor.js"></script>
+<script>
+  document.getElementById('site-lock').addEventListener('click', function () {
+    window.SPH_GATE.forget();
+    location.reload();
+  });
+  window.SPH_GATE.boot({
+    scope: 'home',
+    onUnlock: function (items) {
+      window.SPH_VIDEOS = items;
+      document.title = '视频号视频 · 分类目录';
+      var s = document.createElement('script');
+      s.src = 'assets/app.js';
+      document.body.appendChild(s);
+    }
+  });
+</script>
+</body>
+</html>

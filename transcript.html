@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
+  <title>English Transcript</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+
+<div id="sph-boot">正在打开…</div>
+
+<div id="gate">
+  <div class="gate-card">
+    <div class="gate-badge">🔒</div>
+    <h1>请输入访问密码</h1>
+    <form id="gate-form" autocomplete="off">
+      <input id="pass" name="pass" type="password" autocomplete="new-password"
+             spellcheck="false" autocapitalize="off" required placeholder="请输入密码" />
+      <button class="btn primary" id="gate-btn" type="submit">验证并进入</button>
+    </form>
+    <p id="gate-msg" role="alert"></p>
+    <div class="gate-foot">
+      <a href="#" id="reset-link">重置密码</a>
+    </div>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <div class="tr-head">
+    <span class="tt notranslate" id="tr-title" translate="no">English Transcript</span>
+    <span class="tools">
+      <a class="btn" id="back-play" href="index.html">返回播放</a>
+      <a class="btn" href="index.html">返回目录</a>
+      <button class="btn" id="follow" type="button">跟随播放：开</button>
+      <button class="btn" id="size">放大字体</button>
+      <button class="btn" id="copy">复制全文</button>
+    </span>
+  </div>
+  <div class="sync-bar" id="sync-state">等待播放窗口…（在另一个窗口播放对应视频后，逐字稿会自动跟随并高亮当前句）</div>
+  <div class="tr-body" id="body"><p>加载中…</p></div>
+</div>
+
+<script src="assets/reset-mail.js"></script>
+<script src="assets/sync.js"></script>
+<script src="assets/site-gate.js"></script>
+<script>
+(function () {
+  'use strict';
+  var id = new URLSearchParams(location.search).get('id') || '';
+  var file = 'data/scripts/' + encodeURIComponent(id) + '.enc';
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function showNoScript() {
+    var boot = document.getElementById('sph-boot');
+    if (boot) boot.style.display = 'none';
+    var g = document.getElementById('gate');
+    if (g) g.style.display = 'none';
+    var app = document.getElementById('app');
+    app.hidden = false; app.style.display = '';
+    document.getElementById('tr-title').textContent = 'English Transcript';
+    document.getElementById('body').innerHTML = '<p>该视频暂未收录英文逐字稿。</p>';
+    setState('');
+    var back = document.getElementById('back-play');
+    if (id) back.href = 'play.html?id=' + encodeURIComponent(id);
+  }
+  var follow = true, activeIdx = -1, syncSeen = 0;
+  function setState(t) {
+    var el = document.getElementById('sync-state');
+    if (el) { el.textContent = t; el.classList.toggle('live', !!syncSeen); }
+  }
+  function syncTo(t) {
+    var lines = document.querySelectorAll('#body .tr-line');
+    if (!lines.length) return;
+    var i = window.SPH_SYNC.lineIndex(lines, t);
+    if (i < 0) return;
+    if (i !== activeIdx) {
+      if (activeIdx >= 0) lines[activeIdx].classList.remove('active');
+      activeIdx = i;
+      lines[i].classList.add('active');
+    }
+    var el = lines[i], r = el.getBoundingClientRect();
+    if (r.top < 96 || r.bottom > window.innerHeight - 48) {
+      try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+    }
+    setState('跟随播放中 · ' + window.SPH_SYNC.clock(t) + '（当前句已高亮）');
+  }
+  if (window.SPH_SYNC) {
+    SPH_SYNC.listen(function (d) {
+      if (!d || d.id !== id || !follow) return;
+      syncSeen = Date.now();
+      syncTo(d.t);
+    });
+  }
+  var followBtn = document.getElementById('follow');
+  if (followBtn) followBtn.addEventListener('click', function () {
+    follow = !follow;
+    followBtn.textContent = '跟随播放：' + (follow ? '开' : '关');
+    if (!follow) setState('已暂停跟随（点「跟随播放：关」恢复）');
+    else if (syncSeen) setState('已恢复跟随');
+  });
+
+  window.SPH_SCRIPT_RENDER = function (d) {
+    var body = document.getElementById('body');
+    var back = document.getElementById('back-play');
+    if (id) back.href = 'play.html?id=' + encodeURIComponent(id);
+    if (!d || !d.lines) { showNoScript(); return; }
+    document.getElementById('tr-title').textContent = (d.title || '') + ' · English Transcript';
+    document.title = (d.title || 'English Transcript') + ' · English Transcript';
+    body.innerHTML = d.lines.map(function (x) {
+      return '<div class="tr-line" data-t="' + (window.SPH_SYNC ? SPH_SYNC.parseTs(x[0]) : 0) + '">' +
+        '<span class="tr-ts">' + (x[0] ? '[' + esc(x[0]) + ']' : '') +
+        '</span><span class="tr-text">' + esc(x[1]) + '</span></div>';
+    }).join('');
+    document.getElementById('size').onclick = function () { body.classList.toggle('large'); };
+    document.getElementById('copy').onclick = function () {
+      var t = Array.prototype.map.call(body.querySelectorAll('.tr-line'), function (x) {
+        return x.querySelector('.tr-ts').textContent + ' ' + x.querySelector('.tr-text').textContent;
+      }).join('\n');
+      if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { alert('已复制全文'); });
+    };
+  };
+  if (!id) { showNoScript(); return; }
+  fetch(file, { cache: 'no-store' }).then(function (res) {
+    if (!res.ok) { showNoScript(); return; }
+    window.SPH_GATE.boot({
+      scope: 'home', file: file,
+      onUnlock: function (d) { window.SPH_SCRIPT_RENDER(d); }
+    });
+  }).catch(function () { showNoScript(); });
+})();
+</script>
+</body>
+</html>

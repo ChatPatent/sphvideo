@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
+  <title>请输入访问密码</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body class="play-body">
+
+<div id="sph-boot">正在打开…</div>
+
+<div id="gate">
+  <div class="gate-card">
+    <div class="gate-badge">🔒</div>
+    <h1>请输入访问密码</h1>
+    <form id="gate-form" autocomplete="off">
+      <input id="pass" name="pass" type="password" autocomplete="new-password"
+             spellcheck="false" autocapitalize="off" required placeholder="请输入密码" />
+      <button class="btn primary" id="gate-btn" type="submit">验证并进入</button>
+    </form>
+    <p id="gate-msg" role="alert"></p>
+    <div class="gate-foot">
+      <a href="#" id="reset-link">重置密码</a>
+    </div>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <div class="play-wrap">
+    <div class="play-bar">
+      <a class="btn ghost" href="index.html">← 返回目录</a>
+      <h1 id="play-title">视频号视频</h1>
+      <div class="play-tools">
+        <select id="rate" aria-label="播放速度">
+          <option value="0.75">0.75×</option>
+          <option value="1" selected>1×</option>
+          <option value="1.25">1.25×</option>
+          <option value="1.5">1.5×</option>
+          <option value="2">2×</option>
+        </select>
+        <button class="btn primary" id="bg-play">▶ 后台播放</button>
+        <button class="btn" id="pip">画中画</button>
+        <a class="btn ghost notranslate" id="tr-link" lang="en" translate="no"
+           href="#" target="_blank" hidden>English Transcript</a>
+      </div>
+    </div>
+
+    <div class="stage">
+      <video id="player" controls playsinline preload="metadata" referrerpolicy="no-referrer"></video>
+      <div class="play-status" id="status" hidden></div>
+    </div>
+
+    <section class="tr-drawer" id="tr-drawer" hidden>
+      <div class="tr-drawer-head">
+        <strong class="notranslate" lang="en" translate="no">English Transcript</strong>
+        <div>
+          <a class="btn ghost" id="tr-full" href="#" target="_blank" rel="noopener">单独打开逐字稿页</a>
+          <button class="btn" id="tr-close">收起</button>
+        </div>
+      </div>
+      <div class="tr-body" id="tr-content">加载中…</div>
+    </section>
+  </div>
+</div>
+
+<script src="assets/reset-mail.js"></script>
+<script src="assets/sync.js"></script>
+<script src="assets/site-gate.js"></script>
+<script>
+window.SPH_PLAY_BOOT = function (items) {
+  'use strict';
+  var data = items || [];
+  var id = new URLSearchParams(location.search).get('id') || '';
+  var v = null;
+  data.forEach(function (x) { if (x.id === id) v = x; });
+  var player = document.getElementById('player');
+  var statusEl = document.getElementById('status');
+  var titleEl = document.getElementById('play-title');
+  var trLink = document.getElementById('tr-link');
+  var trDrawer = document.getElementById('tr-drawer');
+  var trContent = document.getElementById('tr-content');
+  var trFull = document.getElementById('tr-full');
+  var autoBg = new URLSearchParams(location.search).get('bg') === '1';
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function showStatus(msg, kind) {
+    statusEl.textContent = msg;
+    statusEl.className = 'play-status' + (kind ? ' ' + kind : '');
+    statusEl.hidden = false;
+  }
+  function hideStatus() { statusEl.hidden = true; }
+  function setSrc(url) {
+    hideStatus();
+    player.src = url;
+    player.load();
+    var p = player.play();
+    if (p && p.catch) p.catch(function () {});
+  }
+
+  if (!v) {
+    titleEl.textContent = '未找到该视频';
+    showStatus('目录中找不到这条视频，请返回目录重新选择。', 'warn');
+    return;
+  }
+
+  titleEl.textContent = v.title;
+  document.title = v.title + ' · 在线播放';
+  player.poster = v.cover || '';
+
+  var drawerLines = [], drawerActive = -1;
+  function renderLines(d) {
+    trContent.innerHTML = d.lines.map(function (x) {
+      return '<div class="tr-line" data-t="' + (window.SPH_SYNC ? SPH_SYNC.parseTs(x[0]) : 0) + '">' +
+        '<span class="tr-ts">' + (x[0] ? '[' + esc(x[0]) + ']' : '') +
+        '</span><span class="tr-text">' + esc(x[1]) + '</span></div>';
+    }).join('');
+    trContent.dataset.loaded = '1';
+    drawerLines = trContent.querySelectorAll('.tr-line');
+    highlightDrawer();
+  }
+  /* 同页抽屉：直接用 player.currentTime 跟随高亮（不依赖跨窗口广播） */
+  function highlightDrawer() {
+    if (trDrawer.hidden || !drawerLines.length || !window.SPH_SYNC) return;
+    var i = SPH_SYNC.lineIndex(drawerLines, player.currentTime);
+    if (i < 0 || i === drawerActive) return;
+    if (drawerActive >= 0) drawerLines[drawerActive].classList.remove('active');
+    drawerActive = i;
+    var el = drawerLines[i];
+    el.classList.add('active');
+    var r = el.getBoundingClientRect(), box = trContent.getBoundingClientRect();
+    if (r.top < box.top + 12 || r.bottom > box.bottom - 12) {
+      try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+    }
+  }
+  function openDrawer() {
+    trDrawer.hidden = false;
+    if (trContent.dataset.loaded === '1') return;
+    var k = window.SPH_GATE && window.SPH_GATE.currentKey();
+    if (!k) { trContent.innerHTML = '<p>逐字稿加载失败，请点「单独打开逐字稿页」。</p>'; return; }
+    window.SPH_GATE.decryptWithKey(k, 'data/scripts/' + encodeURIComponent(v.id) + '.enc').then(function (r) {
+      var d = r.data;
+      if (!d || !d.lines) throw new Error('no script');
+      renderLines(d);
+    }).catch(function () {
+      trContent.innerHTML = '<p>逐字稿加载失败，请点「单独打开逐字稿页」。</p>';
+    });
+  }
+  if (v.transcript) {
+    trLink.hidden = false;
+    trLink.href = v.transcript;
+    trFull.href = v.transcript;
+    trLink.addEventListener('click', function (e) {
+      var k = window.SPH_GATE && window.SPH_GATE.currentKey();
+      var w = null;
+      try { w = window.open(v.transcript, '_blank'); } catch (err) {}
+      if (w) {
+        e.preventDefault();
+        try { w.focus(); } catch (err) {}
+        // 主动推密钥，确保新窗口零延迟显示脚本
+        if (k) {
+          var n = 0;
+          var iv = setInterval(function () {
+            try { w.postMessage({ t: 'sph_key', k: k }, location.origin); } catch (err2) {}
+            if (++n > 25) clearInterval(iv);
+          }, 200);
+        }
+      } else { e.preventDefault(); openDrawer(); }
+    });
+    document.getElementById('tr-close').addEventListener('click', function () { trDrawer.hidden = true; });
+  } else { trLink.hidden = true; }
+  function registerMediaSession() {
+    if (!('mediaSession' in navigator)) return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: v.title, artist: '专利评估交易谈判', album: '视频号英文视频'
+      });
+      navigator.mediaSession.setActionHandler('play', function () { player.play().catch(function () {}); });
+      navigator.mediaSession.setActionHandler('pause', function () { player.pause(); });
+    } catch (e) {}
+  }
+  async function enableBackground() {
+    try {
+      if (player.paused) await player.play();
+      registerMediaSession();
+      if (document.pictureInPictureEnabled && player.requestPictureInPicture) {
+        try {
+          await player.requestPictureInPicture();
+          showStatus('后台播放已开启：画中画小窗可拖到角落，切换窗口声音继续', 'loading');
+          setTimeout(hideStatus, 6000);
+          return true;
+        } catch (e) {}
+      }
+      showStatus('当前浏览器不支持画中画；请把本页留作独立小窗即可后台听', 'warn');
+    } catch (e) {
+      showStatus('浏览器拦截了自动播放，请先点一下视频播放键再点「后台播放」', 'warn');
+    }
+    return false;
+  }
+  document.getElementById('bg-play').addEventListener('click', enableBackground);
+
+  var key = 'sph_pos_' + v.id;
+  var syncT = 0;
+  function broadcast(force) {
+    if (!window.SPH_SYNC) return;
+    var now = Date.now();
+    if (!force && now - syncT < 220) return;
+    syncT = now;
+    SPH_SYNC.broadcast(v.id, player.currentTime, !player.paused);
+  }
+  player.addEventListener('loadedmetadata', function () {
+    try {
+      var t = parseFloat(localStorage.getItem(key) || '0');
+      if (t > 1 && t < player.duration - 5) player.currentTime = t;
+    } catch (e) {}
+    broadcast(true);
+  });
+  player.addEventListener('timeupdate', function () {
+    try { localStorage.setItem(key, String(player.currentTime)); } catch (e) {}
+    broadcast(false); highlightDrawer();
+  });
+  ['seeked', 'play', 'pause', 'ratechange'].forEach(function (ev) {
+    player.addEventListener(ev, function () { broadcast(true); highlightDrawer(); });
+  });
+  /* 播放源：优先本站自托管文件（与任何外部登录态无关）；文件未就位时临时回退 */
+  var srcTries = 0, srcTimer = null, usingLocal = false;
+  function localUrl() { return 'media/' + encodeURIComponent(v.id) + '.mp4'; }
+  function scheduleRetry() {
+    if (srcTimer) return;
+    srcTimer = setTimeout(function () { srcTimer = null; loadSrc(true); }, 25000);
+  }
+  function cancelRetry() { if (srcTimer) { clearTimeout(srcTimer); srcTimer = null; } }
+  function onSrcFail() {
+    if (srcTries < 2) {
+      srcTries++;
+      showStatus('视频暂时无法加载，正在自动重试…', 'warn');
+      setTimeout(function () { loadSrc(true); }, 900);
+    } else {
+      showStatus('视频暂时无法加载，请稍后重试。', 'warn');
+      scheduleRetry();
+    }
+  }
+  function loadSrc(force) {
+    if (force && !usingLocal) {
+      showStatus('正在加载视频…', 'loading');
+      window.SPH_GATE.getLink(v.id, true).then(function (u) {
+        if (u) { setSrc(u); } else { onSrcFail(); }
+      }).catch(onSrcFail);
+      return;
+    }
+    usingLocal = true;
+    showStatus('正在加载视频…', 'loading');
+    setSrc(localUrl());
+  }
+  player.addEventListener('error', function () {
+    if (usingLocal) {
+      usingLocal = false;
+      srcTries = 0;
+      showStatus('正在加载视频…', 'loading');
+      window.SPH_GATE.getLink(v.id, true).then(function (u) {
+        if (u) { setSrc(u); } else { onSrcFail(); }
+      }).catch(onSrcFail);
+      return;
+    }
+    onSrcFail();
+  });
+  player.addEventListener('canplay', function () { srcTries = 0; cancelRetry(); hideStatus(); });
+  document.getElementById('rate').addEventListener('change', function (e) {
+    player.playbackRate = parseFloat(e.target.value);
+  });
+  document.getElementById('pip').addEventListener('click', function () {
+    if (!document.pictureInPictureEnabled || !player.requestPictureInPicture) return;
+    if (document.pictureInPictureElement) { document.exitPictureInPicture(); }
+    else { player.requestPictureInPicture().catch(function () {}); }
+  });
+  if (autoBg) {
+    player.addEventListener('loadedmetadata', function () {
+      setTimeout(function () { enableBackground(); }, 300);
+    }, { once: true });
+  }
+  loadSrc(false);
+};
+
+window.SPH_GATE.boot({ scope: 'home', onUnlock: function (items) { window.SPH_PLAY_BOOT(items); } });
+</script>
+</body>
+</html>

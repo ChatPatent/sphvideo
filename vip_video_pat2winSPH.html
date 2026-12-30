@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
+  <title>请输入访问密码</title>
+  <style>
+    :root { --bg:#f6f7f9; --soft:#fff; --fg:#1b1f24; --muted:#5b6472; --line:#e4e8ee;
+            --accent:#0b6f4c; --accent-soft:#e6f3ed; --shadow:0 2px 12px rgba(20,30,45,.06); --r:14px; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg:#12161b; --soft:#1b2129; --fg:#e8edf3; --muted:#9aa6b4;
+              --line:#2b3440; --accent:#48c79a; --accent-soft:#17362c; --shadow:0 2px 14px rgba(0,0,0,.3); }
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--fg); line-height:1.6;
+           font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; }
+    a { color:inherit; text-decoration:none; }
+    .wrap { max-width:1180px; margin:0 auto; padding:0 20px; }
+    .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 14px;
+           border:1px solid var(--line); border-radius:9px; background:var(--soft); color:var(--fg);
+           font-size:13px; cursor:pointer; white-space:nowrap; }
+    .btn:hover { border-color:var(--accent); }
+    .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+    .btn.ghost { background:transparent; }
+    /* ---------- gate ---------- */
+    #gate { min-height:100vh; display:none; align-items:center; justify-content:center; padding:24px; }
+    #sph-boot { min-height:100vh; display:flex; align-items:center; justify-content:center;
+                color:var(--muted); font-size:13px; }
+    .gate-card { width:100%; max-width:420px; background:var(--soft); border:1px solid var(--line);
+                 border-radius:18px; box-shadow:var(--shadow); padding:34px 32px 28px; }
+    .gate-badge { width:46px; height:46px; border-radius:13px; background:var(--accent-soft);
+                  color:var(--accent); display:flex; align-items:center; justify-content:center;
+                  font-size:21px; margin-bottom:18px; }
+    .gate-card h1 { font-size:21px; margin:0 0 6px; letter-spacing:.2px; }
+    .gate-card p.sub { margin:0 0 24px; color:var(--muted); font-size:13px; }
+    .gate-card label { display:block; font-size:12px; color:var(--muted); margin-bottom:7px; }
+    #pass { width:100%; padding:12px 14px; border:1px solid var(--line); border-radius:10px;
+            background:var(--bg); color:var(--fg); font-size:15px; outline:none; }
+    #pass:focus { border-color:var(--accent); }
+    #gate-btn { width:100%; margin-top:14px; padding:12px; font-size:14px; }
+    #gate-msg { min-height:20px; margin:12px 0 0; font-size:12.5px; color:#b3261e; }
+    .gate-foot { margin-top:22px; padding-top:18px; border-top:1px solid var(--line);
+                 font-size:12px; color:var(--muted); }
+    .gate-foot b { color:var(--fg); font-weight:600; }
+    .gate-foot a { color:var(--accent); font-weight:600; }
+    .gate-foot a:hover { text-decoration:underline; }
+    .gate-foot { margin-top: 14px; font-size: 12px; }
+    #gate-msg.ok { color:var(--accent); }
+    #app { display:none; }
+    .site-head { background:var(--soft); border-bottom:1px solid var(--line); padding:26px 0 20px; }
+    .head-top { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; }
+    .site-head h1 { font-size:22px; margin:0 0 8px; }
+    .site-head p { margin:0; color:var(--muted); font-size:13px; }
+    .pill { display:inline-block; padding:4px 11px; border-radius:999px; background:var(--accent-soft);
+            color:var(--accent); font-size:12px; font-weight:600; }
+    .pill.plain { background:var(--bg); color:var(--muted); font-weight:400; }
+    .meta { margin-top:12px; display:flex; gap:8px; flex-wrap:wrap; }
+    .toolbar { background:var(--soft); border:1px solid var(--line); border-radius:var(--r);
+               padding:16px 18px; margin:22px 0 8px; box-shadow:var(--shadow); }
+    #search { width:100%; max-width:420px; padding:9px 13px; border:1px solid var(--line);
+              border-radius:9px; background:var(--bg); color:var(--fg); font-size:13px; outline:none; }
+    #search:focus { border-color:var(--accent); }
+    .chip-row { margin-top:12px; display:flex; gap:7px; flex-wrap:wrap; }
+    .chip { padding:5px 11px; border:1px solid var(--line); border-radius:999px; background:var(--bg);
+            color:var(--muted); font-size:12px; cursor:pointer; }
+    .chip.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+    .chip-row .lbl { font-size:12px; color:var(--muted); padding:5px 4px 5px 0; }
+    .section-title { margin:26px 0 14px; font-size:16px; padding-left:11px; border-left:3px solid var(--accent); }
+    .section-title small { color:var(--muted); font-size:12px; font-weight:400; margin-left:8px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:16px; }
+    .card { background:var(--soft); border:1px solid var(--line); border-radius:var(--r);
+            overflow:hidden; box-shadow:var(--shadow); display:flex; flex-direction:column; }
+    .cover { width:100%; aspect-ratio:16/9; object-fit:cover; background:var(--bg); display:block; }
+    .card-body { padding:13px 14px 14px; flex:1; display:flex; flex-direction:column; }
+    .card h3 { font-size:14.5px; margin:0 0 6px; line-height:1.45; }
+    .card .en { font-size:11.5px; color:var(--muted); margin:0 0 10px; }
+    .card .tags { font-size:11.5px; color:var(--accent); margin:0 0 10px; }
+    .card .acts { display:flex; gap:7px; flex-wrap:wrap; margin-top:auto; }
+    .card .acts .btn { padding:6px 10px; font-size:12px; }
+    .empty { padding:40px; text-align:center; color:var(--muted); }
+    /* ---------- player & script ---------- */
+    .stage-wrap { background:var(--soft); border:1px solid var(--line); border-radius:var(--r);
+                  box-shadow:var(--shadow); padding:16px; margin:18px 0; }
+    .stage-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+    .stage-bar strong { font-size:14px; margin-right:auto; }
+    #player { width:100%; max-height:64vh; background:#000; border-radius:10px; display:block; }
+    .status { font-size:12.5px; color:var(--muted); margin-top:9px; }
+    .script-drawer { background:var(--soft); border:1px solid var(--line); border-radius:var(--r);
+                     box-shadow:var(--shadow); padding:16px 18px; margin:0 0 22px; }
+    .script-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; }
+    .script-head strong { font-size:14px; }
+    .script-body { max-height:420px; overflow:auto; font-size:13px; line-height:1.75; }
+    .script-body h3 { font-size:14px; margin:14px 0 6px; }
+    .tr-line { margin:0 0 7px; }
+    .tr-line.muted { color:var(--muted); }
+    .ts { display:inline-block; min-width:44px; color:var(--accent); font-variant-numeric:tabular-nums; font-size:12px; }
+    footer { padding:26px 0 40px; color:var(--muted); font-size:12px; text-align:center; }
+  </style>
+</head>
+<body>
+
+<div id="sph-boot">正在打开…</div>
+
+<!-- 仅当本机没有有效验证时才显示 -->
+<div id="gate">
+  <div class="gate-card">
+    <div class="gate-badge">🔒</div>
+    <h1>请输入访问密码</h1>
+    <form id="gate-form" autocomplete="off">
+      <input id="pass" name="pass" type="password" autocomplete="new-password"
+             spellcheck="false" autocapitalize="off" required placeholder="请输入密码" />
+      <button class="btn primary" id="gate-btn" type="submit">验证并进入</button>
+    </form>
+    <p id="gate-msg" role="alert"></p>
+    <div class="gate-foot">
+      <a href="#" id="reset-link">重置密码</a>
+    </div>
+  </div>
+</div>
+
+<div id="app">
+  <header class="site-head">
+    <div class="wrap">
+      <div class="head-top">
+        <div>
+          <h1>私密视频专区</h1>
+          <p>仅自己可见的视频，按内容系列分类，验证通过后可定位观看与查看配套脚本。</p>
+        </div>
+        <button class="btn ghost" id="lock">🔒 退出验证</button>
+      </div>
+      <div class="meta">
+        <span class="pill">VIP 私密内容</span>
+        <span class="pill plain" id="count-pill">载入中</span>
+        <span class="pill plain">内容已加密 · 不对外公开</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="搜索标题、主题或日期…" autocomplete="off" />
+      <div class="chip-row" id="chips"></div>
+      <div class="chip-row" id="lang-chips"></div>
+    </div>
+
+    <div class="stage-wrap" id="stage-wrap" hidden>
+      <div class="stage-bar">
+        <strong id="now-title">—</strong>
+        <select id="rate" class="btn" aria-label="播放速度">
+          <option value="0.75">0.75×</option><option value="1" selected>1×</option>
+          <option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option>
+        </select>
+        <button class="btn primary" id="bg-play">▶ 后台播放</button>
+        <button class="btn" id="pip">画中画</button>
+        <button class="btn ghost" id="script-btn" hidden>配套脚本</button>
+        <button class="btn ghost" id="close-stage">收起播放器</button>
+      </div>
+      <video id="player" controls playsinline preload="metadata" referrerpolicy="no-referrer"></video>
+      <div class="status" id="status"></div>
+    </div>
+
+    <div class="script-drawer" id="script-drawer" hidden>
+      <div class="script-head">
+        <strong id="script-title">配套脚本</strong>
+        <button class="btn" id="script-close">收起</button>
+      </div>
+      <div class="script-body" id="script-body"></div>
+    </div>
+
+    <h2 class="section-title" id="sec-title">全部分类 <small id="sec-count"></small></h2>
+    <div class="grid" id="grid"></div>
+    <div class="empty" id="empty" hidden>没有匹配的视频。</div>
+  </main>
+
+  <footer>私密内容 · 请勿转发或公开传播</footer>
+</div>
+
+<script src="assets/reset-mail.js"></script>
+<script>
+(function () {
+  'use strict';
+  var ITER = 210000, LS_KEY = 'sph_vip_ck_v1';
+  var gate = document.getElementById('gate'), app = document.getElementById('app');
+  var boot = document.getElementById('sph-boot');
+  var form = document.getElementById('gate-form'), passEl = document.getElementById('pass');
+  var msg = document.getElementById('gate-msg'), btn = document.getElementById('gate-btn');
+  var DATA = null, cur = null, activeCat = '', activeLang = '', kw = '';
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c];
+    });
+  }
+  function b64bytes(s) {
+    var b = atob(s.replace(/\s/g, '')), a = new Uint8Array(b.length);
+    for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+    return a;
+  }
+
+  /* 口令只在内存中参与派生；验证通过后仅把派生密钥保存在本机浏览器，跨会话免输 */
+  function hexToBytes(h) {
+    var a = new Uint8Array(h.length / 2);
+    for (var i = 0; i < a.length; i++) a[i] = parseInt(h.substr(i * 2, 2), 16);
+    return a;
+  }
+  function bytesToHex(b) {
+    return Array.from(new Uint8Array(b)).map(function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+  }
+  function saveKey(key) {
+    try {
+      return crypto.subtle.exportKey('raw', key).then(function (buf) {
+        try { localStorage.setItem(LS_KEY, bytesToHex(buf)); } catch (e) {}
+      }).catch(function () {});
+    } catch (e) { return Promise.resolve(); }
+  }
+  function loadKey() {
+    try {
+      var h = localStorage.getItem(LS_KEY);
+      if (!h) return Promise.resolve(null);
+      return crypto.subtle.importKey('raw', hexToBytes(h), 'AES-GCM', false, ['decrypt']);
+    } catch (e) { return Promise.resolve(null); }
+  }
+  function forget() { try { localStorage.removeItem(LS_KEY); } catch (e) {} }
+
+  async function decode(pass) {
+    var r = await fetchRaw();
+    var base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass),
+                                             'PBKDF2', false, ['deriveKey']);
+    var key = await crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: r.salt, iterations: ITER, hash: 'SHA-256' },
+      base, { name: 'AES-GCM', length: 256 }, true, ['decrypt']);
+    return { key: key, data: await decryptWith(key, r) };
+  }
+  async function fetchRaw() {
+    var res = await fetch('vip/data.enc', { cache: 'no-store' });
+    if (!res.ok) throw new Error('fetch');
+    var raw = b64bytes(await res.text());
+    return { salt: raw.slice(0, 16), iv: raw.slice(16, 28), ct: raw.slice(28) };
+  }
+  async function gunzip(buf) {
+    var u8 = new Uint8Array(buf);
+    if (u8.length > 1 && u8[0] === 0x78 && typeof DecompressionStream !== 'undefined') {
+      try {
+        var ds = new DecompressionStream('deflate');
+        var stream = new Blob([u8]).stream().pipeThrough(ds);
+        var out = await new Response(stream).arrayBuffer();
+        return new Uint8Array(out);
+      } catch (e) {}
+    }
+    return u8;
+  }
+  async function decryptWith(key, r) {
+    var plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: r.iv, tagLength: 128 }, key, r.ct);
+    var bytes = await gunzip(plain);
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+  async function decodeWithKey(key) {
+    return { key: key, data: await decryptWith(key, await fetchRaw()) };
+  }
+  function showGate() {
+    if (boot) boot.style.display = 'none';
+    gate.style.display = 'flex';
+    passEl.focus();
+  }
+  function enter(r) {
+    DATA = (r.data && r.data.items) || [];
+    if (boot) boot.style.display = 'none';
+    gate.style.display = 'none';
+    app.style.display = 'block';
+    if (r.key) saveKey(r.key);
+    build();
+  }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var pass = passEl.value;
+    if (!pass) return;
+    btn.disabled = true; btn.textContent = '验证中…'; msg.textContent = '';
+    msg.classList.remove('ok');
+    decode(pass).then(function (r) {
+      passEl.value = '';
+      enter(r);
+    }).catch(function () {
+      msg.textContent = '验证失败，请重新输入正确的访问密码。';
+      msg.classList.remove('ok');
+      passEl.value = ''; passEl.focus();
+    }).then(function () { btn.disabled = false; btn.textContent = '验证并进入'; });
+  });
+
+  document.getElementById('reset-link').addEventListener('click', function (e) {
+    e.preventDefault();
+    window.SPH_RESET_MAIL('vip', function () {
+      try {
+        var a = new Uint8Array(8); crypto.getRandomValues(a);
+        var payload = { scope: 'vip', ts: Date.now(), nonce: bytesToHex(a) };
+        var blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+        var link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'sph-reset-vip-' + Date.now() + '.json';
+        document.body.appendChild(link); link.click();
+        setTimeout(function () { URL.revokeObjectURL(link.href); link.remove(); }, 3000);
+      } catch (err) {}
+    }, function (text, ok) {
+      msg.textContent = text;
+      msg.classList.toggle('ok', !!ok);
+    });
+  });
+
+  loadKey().then(function (k) {
+    if (!k) { showGate(); return null; }
+    return decodeWithKey(k).then(enter).catch(function () { forget(); showGate(); });
+  });
+
+  document.getElementById('lock').addEventListener('click', function () {
+    try { document.getElementById('player').pause(); } catch (e) {}
+    forget();
+    DATA = null; cur = null;
+    document.getElementById('grid').innerHTML = '';
+    document.getElementById('chips').innerHTML = '';
+    document.getElementById('lang-chips').innerHTML = '';
+    document.getElementById('script-drawer').hidden = true;
+    document.getElementById('stage-wrap').hidden = true;
+    app.style.display = 'none'; gate.style.display = 'flex';
+    passEl.focus();
+  });
+
+  function build() {
+    var cats = [], langs = [], i, x;
+    for (i = 0; i < DATA.length; i++) {
+      x = DATA[i];
+      if (cats.indexOf(x.category) < 0) cats.push(x.category);
+      if (langs.indexOf(x.lang) < 0) langs.push(x.lang);
+    }
+    document.getElementById('count-pill').textContent = '共 ' + DATA.length + ' 条 · ' + cats.length + ' 个分类';
+    var chips = document.getElementById('chips');
+    chips.innerHTML = '<span class="lbl">分类：</span>' +
+      '<button class="chip active" data-cat="">全部（' + DATA.length + '）</button>' +
+      cats.map(function (c) {
+        return '<button class="chip" data-cat="' + esc(c) + '">' + esc(c) + '（' +
+          DATA.filter(function (v) { return v.category === c; }).length + '）</button>';
+      }).join('');
+    document.getElementById('lang-chips').innerHTML = '<span class="lbl">语言：</span>' +
+      '<button class="chip active" data-lang="">全部</button>' +
+      langs.map(function (l) {
+        return '<button class="chip" data-lang="' + esc(l) + '">' + esc(l) + '（' +
+          DATA.filter(function (v) { return v.lang === l; }).length + '）</button>';
+      }).join('');
+    chips.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-cat]'); if (!b) return;
+      chips.querySelectorAll('.chip').forEach(function (n) { n.classList.remove('active'); });
+      b.classList.add('active'); activeCat = b.dataset.cat; render();
+    });
+    document.getElementById('lang-chips').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-lang]'); if (!b) return;
+      document.getElementById('lang-chips').querySelectorAll('.chip').forEach(function (n) { n.classList.remove('active'); });
+      b.classList.add('active'); activeLang = b.dataset.lang; render();
+    });
+    document.getElementById('search').addEventListener('input', function (e) {
+      kw = e.target.value.trim().toLowerCase(); render();
+    });
+    render();
+  }
+
+  function render() {
+    var shown = DATA.filter(function (v) {
+      if (activeCat && v.category !== activeCat) return false;
+      if (activeLang && v.lang !== activeLang) return false;
+      if (!kw) return true;
+      return [v.title, v.category, v.publish, v.lang].join(' ').toLowerCase().indexOf(kw) >= 0;
+    });
+    document.getElementById('sec-title').firstChild.nodeValue = activeCat || '全部分类 ';
+    document.getElementById('sec-count').textContent = '共 ' + shown.length + ' 条';
+    document.getElementById('empty').hidden = shown.length > 0;
+    document.getElementById('grid').innerHTML = shown.map(function (v) {
+      return '<article class="card">' +
+        (v.coverUrl ? '<img class="cover" src="' + esc(v.coverUrl) + '" alt="" loading="lazy" referrerpolicy="no-referrer" />'
+                    : '<div class="cover"></div>') +
+        '<div class="card-body"><h3>' + esc(v.title) + '</h3>' +
+        '<p class="en">' + esc(v.publish) + ' · ' + esc(v.lang) + ' · ' + esc(v.duration) + '</p>' +
+        '<p class="tags">' + esc(v.category) + (v.script ? ' · 含配套脚本' : '') + '</p>' +
+        '<div class="acts">' +
+          '<button class="btn primary" data-play="' + esc(v.id) + '">▶ 播放</button>' +
+          (v.script ? '<button class="btn" data-script="' + esc(v.id) + '">配套脚本</button>' : '') +
+          '<button class="btn ghost" data-bg="' + esc(v.id) + '">后台播放</button>' +
+        '</div></div></article>';
+    }).join('');
+  }
+
+  function byId(id) {
+    for (var i = 0; i < DATA.length; i++) if (DATA[i].id === id) return DATA[i];
+    return null;
+  }
+  function play(v, bg) {
+    cur = v;
+    document.getElementById('stage-wrap').hidden = false;
+    document.getElementById('now-title').textContent = v.title;
+    document.getElementById('script-btn').hidden = !v.script;
+    var player = document.getElementById('player');
+    document.getElementById('status').textContent = '';
+    player.poster = v.coverUrl || '';
+    player.dataset.fallback = '0';
+    player.onerror = function () {
+      if (player.dataset.fallback === '1' || !v.playUrl) return;
+      player.dataset.fallback = '1';
+      player.src = v.playUrl;
+      player.load();
+      var q = player.play(); if (q && q.catch) q.catch(function () {});
+    };
+    player.src = 'media/' + v.id + '.mp4';
+    player.load();
+    var p = player.play(); if (p && p.catch) p.catch(function () {});
+    if (bg) setTimeout(enableBackground, 400);
+    document.getElementById('stage-wrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function showScript(v) {
+    document.getElementById('script-drawer').hidden = false;
+    document.getElementById('script-title').textContent = v.title + ' · ' + (v.scriptKind || '配套脚本');
+    document.getElementById('script-body').innerHTML = v.script;
+    document.getElementById('script-drawer').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  document.getElementById('grid').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.play) { var v = byId(b.dataset.play); if (v) play(v, false); }
+    else if (b.dataset.bg) { var w = byId(b.dataset.bg); if (w) play(w, true); }
+    else if (b.dataset.script) { var s = byId(b.dataset.script); if (s) showScript(s); }
+  });
+  document.getElementById('script-btn').addEventListener('click', function () { if (cur) showScript(cur); });
+  document.getElementById('script-close').addEventListener('click', function () {
+    document.getElementById('script-drawer').hidden = true;
+  });
+  document.getElementById('close-stage').addEventListener('click', function () {
+    try { document.getElementById('player').pause(); } catch (e) {}
+    document.getElementById('stage-wrap').hidden = true;
+  });
+  document.getElementById('rate').addEventListener('change', function (e) {
+    document.getElementById('player').playbackRate = parseFloat(e.target.value);
+  });
+  document.getElementById('pip').addEventListener('click', function () {
+    var p = document.getElementById('player');
+    if (!document.pictureInPictureEnabled || !p.requestPictureInPicture) return;
+    if (document.pictureInPictureElement) document.exitPictureInPicture();
+    else p.requestPictureInPicture().catch(function () {});
+  });
+  async function enableBackground() {
+    var p = document.getElementById('player');
+    try {
+      if (p.paused) await p.play();
+      if (document.pictureInPictureEnabled && p.requestPictureInPicture) {
+        try { await p.requestPictureInPicture();
+          document.getElementById('status').textContent = '后台播放已开启：画中画小窗可拖到角落，切换窗口声音继续';
+          return;
+        } catch (e) {}
+      }
+      document.getElementById('status').textContent = '当前浏览器不支持画中画，请把本页留作独立小窗即可后台收听';
+    } catch (e) {
+      document.getElementById('status').textContent = '浏览器拦截了自动播放，请先点一下播放键再点「后台播放」';
+    }
+  }
+  document.getElementById('bg-play').addEventListener('click', enableBackground);
+})();
+</script>
+</body>
+</html>
