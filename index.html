@@ -69,7 +69,8 @@
       window.SPH_VIDEOS = items;
       document.title = '视频号视频 · 分类目录';
       var s = document.createElement('script');
-      s.src = 'assets/app.js';
+      // 每次解锁都取最新前端，避免浏览器/CDN 旧缓存里残留的旧版卡片链接
+      s.src = 'assets/app.js?v=' + Date.now();
       document.body.appendChild(s);
     }
   });
