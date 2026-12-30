@@ -95,6 +95,8 @@
     .script-body h3 { font-size:14px; margin:14px 0 6px; }
     .tr-line { margin:0 0 7px; }
     .tr-line.muted { color:var(--muted); }
+    .tr-line.active { background:var(--accent-soft); border-left:3px solid var(--accent);
+                      padding-left:8px; border-radius:4px; font-weight:700; }
     .ts { display:inline-block; min-width:44px; color:var(--accent); font-variant-numeric:tabular-nums; font-size:12px; }
     footer { padding:26px 0 40px; color:var(--muted); font-size:12px; text-align:center; }
   </style>
@@ -164,7 +166,10 @@
     <div class="script-drawer" id="script-drawer" hidden>
       <div class="script-head">
         <strong id="script-title">配套脚本</strong>
-        <button class="btn" id="script-close">收起</button>
+        <div style="display:flex;gap:8px">
+          <button class="btn" id="script-pop">新窗口打开（同步）</button>
+          <button class="btn" id="script-close">收起</button>
+        </div>
       </div>
       <div class="script-body" id="script-body"></div>
     </div>
@@ -178,6 +183,8 @@
 </div>
 
 <script src="assets/reset-mail.js"></script>
+<script src="assets/sync.js"></script>
+<script src="assets/bgplay.js"></script>
 <script>
 (function () {
   'use strict';
@@ -315,6 +322,7 @@
 
   document.getElementById('lock').addEventListener('click', function () {
     try { document.getElementById('player').pause(); } catch (e) {}
+    if (bgCtl && bgCtl.isAudio()) bgCtl.stopAudio();
     forget();
     DATA = null; cur = null;
     document.getElementById('grid').innerHTML = '';
@@ -392,34 +400,122 @@
     for (var i = 0; i < DATA.length; i++) if (DATA[i].id === id) return DATA[i];
     return null;
   }
-  function play(v, bg) {
-    cur = v;
-    document.getElementById('stage-wrap').hidden = false;
-    document.getElementById('now-title').textContent = v.title;
-    document.getElementById('script-btn').hidden = !v.script;
-    var player = document.getElementById('player');
-    document.getElementById('status').textContent = '';
-    player.poster = v.coverUrl || '';
-    player.dataset.fallback = '0';
-    player.onerror = function () {
-      if (player.dataset.fallback === '1' || !v.playUrl) return;
-      player.dataset.fallback = '1';
-      player.src = v.playUrl;
-      player.load();
-      var q = player.play(); if (q && q.catch) q.catch(function () {});
-    };
-    player.src = 'media/' + v.id + '.mp4';
-    player.load();
-    var p = player.play(); if (p && p.catch) p.catch(function () {});
-    if (bg) setTimeout(enableBackground, 400);
-    document.getElementById('stage-wrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  var bgCtl = null, drawerLines = [], drawerActive = -1, syncT = 0;
+  var playerEl = document.getElementById('player');
+
+  function setStatus(t) { document.getElementById('status').textContent = t || ''; }
+
+  function ensureBg() {
+    if (bgCtl || !window.SPH_BG) return;
+    bgCtl = SPH_BG.attach({
+      video: playerEl,
+      meta: function () {
+        return { title: cur ? cur.title : '私密视频', artist: '专利评估交易谈判', album: '私密视频专区' };
+      },
+      onState: function (state) {
+        var b = document.getElementById('bg-play');
+        if (b) b.textContent = state === 'audio' ? '⏹ 回到画面' : '▶ 后台播放';
+        if (state === 'audio') setStatus('后台播放中：可锁屏或切到其他应用，声音继续；点「⏹ 回到画面」继续看视频');
+        else if (state === 'video') setStatus('');
+      },
+      onTime: function () { broadcast(false); highlightDrawer(); }
+    });
   }
-  function showScript(v) {
+  function curT() {
+    if (bgCtl) return bgCtl.time();
+    return playerEl.currentTime || 0;
+  }
+  function curPlaying() {
+    if (bgCtl) return bgCtl.playing();
+    return !playerEl.paused && !playerEl.ended;
+  }
+  function broadcast(force) {
+    if (!window.SPH_SYNC || !cur) return;
+    var now = Date.now();
+    if (!force && now - syncT < 220) return;
+    syncT = now;
+    SPH_SYNC.broadcast(cur.id, curT(), curPlaying());
+  }
+
+  /* ---- 内嵌脚本抽屉：按时间轴高亮当前句（与公开视频一致） ---- */
+  function initDrawerTimeline() {
+    var body = document.getElementById('script-body');
+    var ls = body.querySelectorAll('.tr-line');
+    drawerLines = [];
+    for (var i = 0; i < ls.length; i++) {
+      var tsEl = ls[i].querySelector('.ts');
+      var t = (window.SPH_SYNC && tsEl) ? SPH_SYNC.parseTs(tsEl.textContent) : 0;
+      ls[i].setAttribute('data-t', String(t));
+      drawerLines.push(ls[i]);
+    }
+    drawerActive = -1;
+    highlightDrawer();
+  }
+  function highlightDrawer() {
+    var drawer = document.getElementById('script-drawer');
+    if (!drawer || drawer.hidden || !drawerLines.length || !window.SPH_SYNC || !cur) return;
+    var i = SPH_SYNC.lineIndex(drawerLines, curT());
+    if (i < 0 || i === drawerActive) return;
+    if (drawerActive >= 0 && drawerLines[drawerActive]) drawerLines[drawerActive].classList.remove('active');
+    drawerActive = i;
+    var el = drawerLines[i];
+    el.classList.add('active');
+    var r = el.getBoundingClientRect();
+    var box = document.getElementById('script-body').getBoundingClientRect();
+    if (r.top < box.top + 8 || r.bottom > box.bottom - 8) {
+      try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+    }
+  }
+
+  function scriptUrl(v) { return 'vip_transcript.html?id=' + encodeURIComponent(v.id); }
+  function openScriptWindow(v) {
+    var w = null;
+    try { w = window.open(scriptUrl(v), '_blank'); } catch (e) {}
+    if (!w) return false;
+    try { w.focus(); } catch (e) {}
+    return true;
+  }
+  function showScript(v, forceInline) {
+    /* 默认在独立新窗口打开配套脚本（自动跟随播放高亮）；弹窗被拦截时退回内嵌抽屉 */
+    if (!forceInline && openScriptWindow(v)) return;
     document.getElementById('script-drawer').hidden = false;
     document.getElementById('script-title').textContent = v.title + ' · ' + (v.scriptKind || '配套脚本');
     document.getElementById('script-body').innerHTML = v.script;
+    initDrawerTimeline();
     document.getElementById('script-drawer').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+
+  function play(v, wantBg) {
+    if (bgCtl && bgCtl.isAudio()) bgCtl.stopAudio();
+    cur = v;
+    ensureBg();
+    drawerLines = []; drawerActive = -1;
+    document.getElementById('script-drawer').hidden = true;
+    document.getElementById('stage-wrap').hidden = false;
+    document.getElementById('now-title').textContent = v.title;
+    document.getElementById('script-btn').hidden = !v.script;
+    document.getElementById('status').textContent = '';
+    playerEl.poster = v.coverUrl || '';
+    playerEl.dataset.fallback = '0';
+    playerEl.onerror = function () {
+      if (playerEl.dataset.fallback === '1' || !v.playUrl) return;
+      playerEl.dataset.fallback = '1';
+      playerEl.src = v.playUrl;
+      playerEl.load();
+      var q = playerEl.play(); if (q && q.catch) q.catch(function () {});
+    };
+    playerEl.src = 'media/' + v.id + '.mp4';
+    playerEl.load();
+    var p = playerEl.play(); if (p && p.catch) p.catch(function () {});
+    if (wantBg) enableBackground();
+    document.getElementById('stage-wrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  ['timeupdate', 'seeked', 'play', 'pause', 'ratechange', 'loadedmetadata'].forEach(function (ev) {
+    playerEl.addEventListener(ev, function () {
+      broadcast(ev !== 'timeupdate');
+      highlightDrawer();
+    });
+  });
   document.getElementById('grid').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
     if (b.dataset.play) { var v = byId(b.dataset.play); if (v) play(v, false); }
@@ -427,38 +523,46 @@
     else if (b.dataset.script) { var s = byId(b.dataset.script); if (s) showScript(s); }
   });
   document.getElementById('script-btn').addEventListener('click', function () { if (cur) showScript(cur); });
+  document.getElementById('script-pop').addEventListener('click', function () {
+    if (!cur) return;
+    if (!openScriptWindow(cur)) showScript(cur, true);
+  });
   document.getElementById('script-close').addEventListener('click', function () {
     document.getElementById('script-drawer').hidden = true;
   });
   document.getElementById('close-stage').addEventListener('click', function () {
-    try { document.getElementById('player').pause(); } catch (e) {}
+    try { playerEl.pause(); } catch (e) {}
+    if (bgCtl && bgCtl.isAudio()) bgCtl.stopAudio();
     document.getElementById('stage-wrap').hidden = true;
   });
   document.getElementById('rate').addEventListener('change', function (e) {
-    document.getElementById('player').playbackRate = parseFloat(e.target.value);
+    var r = parseFloat(e.target.value);
+    playerEl.playbackRate = r;
+    if (bgCtl && bgCtl.audioEl) {
+      try { bgCtl.audioEl.playbackRate = r; } catch (err) {}
+    }
   });
   document.getElementById('pip').addEventListener('click', function () {
-    var p = document.getElementById('player');
-    if (!document.pictureInPictureEnabled || !p.requestPictureInPicture) return;
+    if (!document.pictureInPictureEnabled || !playerEl.requestPictureInPicture) return;
     if (document.pictureInPictureElement) document.exitPictureInPicture();
-    else p.requestPictureInPicture().catch(function () {});
+    else playerEl.requestPictureInPicture().catch(function () {});
   });
   async function enableBackground() {
-    var p = document.getElementById('player');
-    try {
-      if (p.paused) await p.play();
-      if (document.pictureInPictureEnabled && p.requestPictureInPicture) {
-        try { await p.requestPictureInPicture();
-          document.getElementById('status').textContent = '后台播放已开启：画中画小窗可拖到角落，切换窗口声音继续';
-          return;
-        } catch (e) {}
-      }
-      document.getElementById('status').textContent = '当前浏览器不支持画中画，请把本页留作独立小窗即可后台收听';
-    } catch (e) {
-      document.getElementById('status').textContent = '浏览器拦截了自动播放，请先点一下播放键再点「后台播放」';
+    ensureBg();
+    if (!bgCtl) return;
+    if (bgCtl.isAudio()) { bgCtl.backToVideo(); return; }
+    var r = '';
+    try { r = await bgCtl.enableBackground(); } catch (e) { r = ''; }
+    if (r === 'pip') {
+      setStatus('后台播放已开启：画中画小窗可拖到角落，切换窗口声音继续');
+    } else if (r !== 'audio' && !r) {
+      setStatus('点「▶ 后台播放」即可开启后台播放（手机端锁屏后继续出声）');
     }
   }
-  document.getElementById('bg-play').addEventListener('click', enableBackground);
+  document.getElementById('bg-play').addEventListener('click', function () {
+    if (bgCtl && bgCtl.isAudio()) { bgCtl.backToVideo(); return; }
+    enableBackground();
+  });
 })();
 </script>
 </body>

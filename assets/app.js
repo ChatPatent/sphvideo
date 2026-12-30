@@ -40,9 +40,28 @@
     } catch (e) {}
   }
 
+  function isMobileUA() {
+    try {
+      if (/Android|iPhone|iPad|iPod|Mobile|HarmonyOS|OpenHarmony/i.test(navigator.userAgent || '')) return true;
+      if (navigator.userAgentData && navigator.userAgentData.mobile) return true;
+      if (window.matchMedia && matchMedia('(pointer: coarse)').matches &&
+          (navigator.maxTouchPoints || 0) > 0) return true;
+    } catch (e) {}
+    return false;
+  }
+
   // 一键后台播放：同页视频起播 + 自动画中画，切标签/用其他软件时声音继续。
   async function startBackground(v) {
     if (!v) { toast('该视频暂无可播放地址'); return; }
+    if (isMobileUA()) {
+      /* 手机端：锁屏续播要在播放页里用后台音频实现，直接带到带自动开启参数的播放页 */
+      var purl = 'play.html?id=' + encodeURIComponent(v.id) + '&bg=1';
+      var nw = null;
+      try { nw = window.open(purl, '_blank'); } catch (e) {}
+      if (nw) { try { nw.focus(); } catch (e2) {} }
+      else { location.href = purl; }
+      return;
+    }
     var url = v.playUrl || '';
     if (!url) {
       try { url = await window.SPH_GATE.getLink(v.id); } catch (e) { url = ''; }

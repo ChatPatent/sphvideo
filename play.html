@@ -68,6 +68,7 @@
 
 <script src="assets/reset-mail.js"></script>
 <script src="assets/sync.js"></script>
+<script src="assets/bgplay.js"></script>
 <script src="assets/site-gate.js"></script>
 <script>
 window.SPH_PLAY_BOOT = function (items) {
@@ -128,7 +129,7 @@ window.SPH_PLAY_BOOT = function (items) {
   /* 同页抽屉：直接用 player.currentTime 跟随高亮（不依赖跨窗口广播） */
   function highlightDrawer() {
     if (trDrawer.hidden || !drawerLines.length || !window.SPH_SYNC) return;
-    var i = SPH_SYNC.lineIndex(drawerLines, player.currentTime);
+    var i = SPH_SYNC.lineIndex(drawerLines, bg ? bg.time() : player.currentTime);
     if (i < 0 || i === drawerActive) return;
     if (drawerActive >= 0) drawerLines[drawerActive].classList.remove('active');
     drawerActive = i;
@@ -175,35 +176,40 @@ window.SPH_PLAY_BOOT = function (items) {
     });
     document.getElementById('tr-close').addEventListener('click', function () { trDrawer.hidden = true; });
   } else { trLink.hidden = true; }
-  function registerMediaSession() {
-    if (!('mediaSession' in navigator)) return;
-    try {
-      navigator.mediaSession.metadata = new MediaMetadata({
-        title: v.title, artist: '专利评估交易谈判', album: '视频号英文视频'
-      });
-      navigator.mediaSession.setActionHandler('play', function () { player.play().catch(function () {}); });
-      navigator.mediaSession.setActionHandler('pause', function () { player.pause(); });
-    } catch (e) {}
+  var bg = null;
+  if (window.SPH_BG) {
+    bg = SPH_BG.attach({
+      video: player,
+      meta: function () { return { title: v.title, artist: '专利评估交易谈判', album: '视频号视频' }; },
+      onState: function (state) {
+        var b = document.getElementById('bg-play');
+        if (b) b.textContent = state === 'audio' ? '⏹ 回到画面' : '▶ 后台播放';
+        if (state === 'audio') {
+          showStatus('后台播放中：可锁屏或切到其他应用，声音继续；点「⏹ 回到画面」继续看视频', 'loading');
+        } else if (state === 'video') { hideStatus(); }
+      },
+      onTime: function () { broadcast(false); highlightDrawer(); }
+    });
   }
   async function enableBackground() {
-    try {
-      if (player.paused) await player.play();
-      registerMediaSession();
-      if (document.pictureInPictureEnabled && player.requestPictureInPicture) {
-        try {
-          await player.requestPictureInPicture();
-          showStatus('后台播放已开启：画中画小窗可拖到角落，切换窗口声音继续', 'loading');
-          setTimeout(hideStatus, 6000);
-          return true;
-        } catch (e) {}
-      }
-      showStatus('当前浏览器不支持画中画；请把本页留作独立小窗即可后台听', 'warn');
-    } catch (e) {
-      showStatus('浏览器拦截了自动播放，请先点一下视频播放键再点「后台播放」', 'warn');
+    if (bg && bg.isAudio()) { bg.backToVideo(); return; }
+    if (!bg) {
+      try { if (player.paused) await player.play(); } catch (e) {}
+      return;
     }
-    return false;
+    var r = '';
+    try { r = await bg.enableBackground(); } catch (e) { r = ''; }
+    if (r === 'pip') {
+      showStatus('后台播放已开启：画中画小窗可拖到角落，切换窗口声音继续', 'loading');
+      setTimeout(hideStatus, 6000);
+    } else if (!r) {
+      showStatus('点「▶ 后台播放」即可开启后台播放（手机端锁屏后继续出声）', 'warn');
+    }
   }
-  document.getElementById('bg-play').addEventListener('click', enableBackground);
+  document.getElementById('bg-play').addEventListener('click', function () {
+    if (bg && bg.isAudio()) { bg.backToVideo(); return; }
+    enableBackground();
+  });
 
   var key = 'sph_pos_' + v.id;
   var syncT = 0;
@@ -212,7 +218,7 @@ window.SPH_PLAY_BOOT = function (items) {
     var now = Date.now();
     if (!force && now - syncT < 220) return;
     syncT = now;
-    SPH_SYNC.broadcast(v.id, player.currentTime, !player.paused);
+    SPH_SYNC.broadcast(v.id, bg ? bg.time() : player.currentTime, bg ? bg.playing() : !player.paused);
   }
   player.addEventListener('loadedmetadata', function () {
     try {
@@ -222,7 +228,7 @@ window.SPH_PLAY_BOOT = function (items) {
     broadcast(true);
   });
   player.addEventListener('timeupdate', function () {
-    try { localStorage.setItem(key, String(player.currentTime)); } catch (e) {}
+    try { localStorage.setItem(key, String(bg ? bg.time() : player.currentTime)); } catch (e) {}
     broadcast(false); highlightDrawer();
   });
   ['seeked', 'play', 'pause', 'ratechange'].forEach(function (ev) {
@@ -272,7 +278,9 @@ window.SPH_PLAY_BOOT = function (items) {
   });
   player.addEventListener('canplay', function () { srcTries = 0; cancelRetry(); hideStatus(); });
   document.getElementById('rate').addEventListener('change', function (e) {
-    player.playbackRate = parseFloat(e.target.value);
+    var r = parseFloat(e.target.value);
+    player.playbackRate = r;
+    if (bg && bg.audioEl) { try { bg.audioEl.playbackRate = r; } catch (err) {} }
   });
   document.getElementById('pip').addEventListener('click', function () {
     if (!document.pictureInPictureEnabled || !player.requestPictureInPicture) return;

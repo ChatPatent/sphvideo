@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
+  <title>配套脚本 · 私密视频</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+
+<div id="sph-boot">正在打开…</div>
+
+<div id="gate">
+  <div class="gate-card">
+    <div class="gate-badge">🔒</div>
+    <h1>请输入访问密码</h1>
+    <form id="gate-form" autocomplete="off">
+      <input id="pass" name="pass" type="password" autocomplete="new-password"
+             spellcheck="false" autocapitalize="off" required placeholder="请输入密码" />
+      <button class="btn primary" id="gate-btn" type="submit">验证并进入</button>
+    </form>
+    <p id="gate-msg" role="alert"></p>
+    <div class="gate-foot">
+      <a href="#" id="reset-link">重置密码</a>
+    </div>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <div class="tr-head">
+    <span class="tt" id="tr-title">配套脚本</span>
+    <span class="tools">
+      <a class="btn" id="back-play" href="vip_video_pat2winSPH.html">返回播放</a>
+      <button class="btn" id="follow" type="button">跟随播放：开</button>
+      <button class="btn" id="size" type="button">放大字体</button>
+      <button class="btn" id="copy" type="button">复制全文</button>
+    </span>
+  </div>
+  <div class="sync-bar" id="sync-state">等待播放窗口…（在另一个窗口播放对应视频后，脚本会自动跟随并高亮当前句）</div>
+  <div class="tr-body" id="body"><p>加载中…</p></div>
+</div>
+
+<script src="assets/reset-mail.js"></script>
+<script src="assets/sync.js"></script>
+<script>
+(function () {
+  'use strict';
+  var ITER = 210000, LS_KEY = 'sph_vip_ck_v1';
+  var id = new URLSearchParams(location.search).get('id') || '';
+  var boot = document.getElementById('sph-boot');
+  var gate = document.getElementById('gate'), app = document.getElementById('app');
+  var form = document.getElementById('gate-form'), passEl = document.getElementById('pass');
+  var msg = document.getElementById('gate-msg'), btn = document.getElementById('gate-btn');
+  var follow = true, activeIdx = -1, syncSeen = 0, timed = false, lines = [];
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function b64bytes(s) {
+    var b = atob(s.replace(/\s/g, '')), a = new Uint8Array(b.length);
+    for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+    return a;
+  }
+  function hexToBytes(h) {
+    var a = new Uint8Array(h.length / 2);
+    for (var i = 0; i < a.length; i++) a[i] = parseInt(h.substr(i * 2, 2), 16);
+    return a;
+  }
+  function bytesToHex(b) {
+    return Array.from(new Uint8Array(b)).map(function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+  }
+  function saveKey(key) {
+    try {
+      return crypto.subtle.exportKey('raw', key).then(function (buf) {
+        try { localStorage.setItem(LS_KEY, bytesToHex(buf)); } catch (e) {}
+      }).catch(function () {});
+    } catch (e) { return Promise.resolve(); }
+  }
+  function loadKey() {
+    try {
+      var h = localStorage.getItem(LS_KEY);
+      if (!h) return Promise.resolve(null);
+      return crypto.subtle.importKey('raw', hexToBytes(h), 'AES-GCM', false, ['decrypt']);
+    } catch (e) { return Promise.resolve(null); }
+  }
+  async function fetchRaw() {
+    var res = await fetch('vip/data.enc', { cache: 'no-store' });
+    if (!res.ok) throw new Error('fetch');
+    var raw = b64bytes(await res.text());
+    return { salt: raw.slice(0, 16), iv: raw.slice(16, 28), ct: raw.slice(28) };
+  }
+  async function gunzip(buf) {
+    var u8 = new Uint8Array(buf);
+    if (u8.length > 1 && u8[0] === 0x78 && typeof DecompressionStream !== 'undefined') {
+      try {
+        var ds = new DecompressionStream('deflate');
+        var out = await new Response(new Blob([u8]).stream().pipeThrough(ds)).arrayBuffer();
+        return new Uint8Array(out);
+      } catch (e) {}
+    }
+    return u8;
+  }
+  async function decryptWith(key, r) {
+    var plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: r.iv, tagLength: 128 }, key, r.ct);
+    var bytes = await gunzip(plain);
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+  async function decode(pass) {
+    var r = await fetchRaw();
+    var base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+    var key = await crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: r.salt, iterations: ITER, hash: 'SHA-256' },
+      base, { name: 'AES-GCM', length: 256 }, true, ['decrypt']);
+    return { key: key, data: await decryptWith(key, r) };
+  }
+  function showGate() {
+    if (boot) boot.style.display = 'none';
+    gate.style.display = 'flex';
+    passEl.focus();
+  }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var pass = passEl.value;
+    if (!pass) return;
+    btn.disabled = true; btn.textContent = '验证中…'; msg.textContent = '';
+    msg.classList.remove('ok');
+    decode(pass).then(function (r) {
+      passEl.value = '';
+      saveKey(r.key);
+      enter(r.data);
+    }).catch(function () {
+      msg.textContent = '验证失败，请重新输入正确的访问密码。';
+      passEl.value = ''; passEl.focus();
+    }).then(function () { btn.disabled = false; btn.textContent = '验证并进入'; });
+  });
+
+  document.getElementById('reset-link').addEventListener('click', function (e) {
+    e.preventDefault();
+    window.SPH_RESET_MAIL('vip', function () {
+      try {
+        var a = new Uint8Array(8); crypto.getRandomValues(a);
+        var payload = { scope: 'vip', ts: Date.now(), nonce: bytesToHex(a) };
+        var blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+        var link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'sph-reset-vip-' + Date.now() + '.json';
+        document.body.appendChild(link); link.click();
+        setTimeout(function () { URL.revokeObjectURL(link.href); link.remove(); }, 3000);
+      } catch (err) {}
+    }, function (text, ok) { msg.textContent = text; msg.classList.toggle('ok', !!ok); });
+  });
+
+  /* ---- 把私密脚本 HTML（<p class="tr-line"><span class="ts">00:05</span> 文本）解析成带时间轴的行 ---- */
+  function parseScript(html) {
+    var doc = new DOMParser().parseFromString('<div id="sph-root">' + String(html || '') + '</div>', 'text/html');
+    var root = doc.getElementById('sph-root');
+    if (!root) return { lines: [], timed: false };
+    var nodes = root.querySelectorAll('.tr-line, h3');
+    var out = [], hasTs = false;
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      if (n.tagName === 'H3') {
+        var ht = (n.textContent || '').trim();
+        if (ht) out.push({ head: true, ts: '', t: null, text: ht });
+        continue;
+      }
+      var tsEl = n.querySelector('.ts');
+      var ts = '';
+      var text;
+      if (tsEl) {
+        ts = (tsEl.textContent || '').trim();
+        var clone = n.cloneNode(true);
+        var c = clone.querySelector('.ts');
+        if (c) c.parentNode.removeChild(c);
+        text = (clone.textContent || '').replace(/\s+/g, ' ').trim();
+      } else {
+        text = (n.textContent || '').replace(/\s+/g, ' ').trim();
+      }
+      if (!text) continue;
+      var t = null;
+      if (ts) { t = window.SPH_SYNC ? SPH_SYNC.parseTs(ts) : 0; hasTs = true; }
+      out.push({ head: false, ts: ts, t: t, text: text });
+    }
+    return { lines: out, timed: hasTs };
+  }
+
+  function setState(t) {
+    var el = document.getElementById('sync-state');
+    if (el) { el.textContent = t; el.classList.toggle('live', !!syncSeen); }
+  }
+  function syncTo(t) {
+    if (!timed) return;
+    var nodes = document.querySelectorAll('#body .tr-line[data-t]');
+    if (!nodes.length) return;
+    var i = window.SPH_SYNC.lineIndex(nodes, t);
+    if (i < 0) return;
+    if (i !== activeIdx) {
+      if (activeIdx >= 0 && nodes[activeIdx]) nodes[activeIdx].classList.remove('active');
+      activeIdx = i;
+      nodes[i].classList.add('active');
+    }
+    var el = nodes[i], r = el.getBoundingClientRect();
+    if (r.top < 96 || r.bottom > window.innerHeight - 48) {
+      try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+    }
+    setState('跟随播放中 · ' + window.SPH_SYNC.clock(t) + '（当前句已高亮）');
+  }
+  if (window.SPH_SYNC) {
+    SPH_SYNC.listen(function (d) {
+      if (!d || d.id !== id || !follow) return;
+      syncSeen = Date.now();
+      syncTo(d.t);
+    });
+  }
+
+  function showNoScript(text) {
+    if (boot) boot.style.display = 'none';
+    gate.style.display = 'none';
+    app.hidden = false; app.style.display = '';
+    document.getElementById('tr-title').textContent = '配套脚本';
+    document.getElementById('body').innerHTML = '<p>' + esc(text || '这条私密视频暂未收录配套脚本。') + '</p>';
+    document.getElementById('follow').hidden = true;
+    setState('暂无脚本可显示');
+    var back = document.getElementById('back-play');
+    if (id) back.href = 'vip_video_pat2winSPH.html';
+  }
+
+  function render(item) {
+    if (boot) boot.style.display = 'none';
+    gate.style.display = 'none';
+    app.hidden = false; app.style.display = '';
+    var title = item.title || '私密视频';
+    document.getElementById('tr-title').textContent = title + ' · ' + (item.scriptKind || '配套脚本');
+    document.title = title + ' · 配套脚本';
+    var back = document.getElementById('back-play');
+    back.href = 'vip_video_pat2winSPH.html';
+
+    var parsed = parseScript(item.script);
+    lines = parsed.lines;
+    timed = parsed.timed;
+    if (!lines.length) { showNoScript(); return; }
+
+    var body = document.getElementById('body');
+    body.innerHTML = lines.map(function (x) {
+      if (x.head) return '<h3>' + esc(x.text) + '</h3>';
+      return '<div class="tr-line"' + (x.t == null ? '' : ' data-t="' + x.t + '"') + '>' +
+        '<span class="tr-ts">' + (x.ts ? '[' + esc(x.ts) + ']' : '') + '</span>' +
+        '<span class="tr-text">' + esc(x.text) + '</span></div>';
+    }).join('');
+
+    var followBtn = document.getElementById('follow');
+    if (!timed) {
+      followBtn.hidden = true;
+      setState('该脚本为静态文稿（无时间轴），不随播放高亮');
+    } else {
+      /* 若播放窗口刚才已经播到某处，先对齐一次当前句 */
+      try {
+        var st = JSON.parse(localStorage.getItem('sph_sync_state') || 'null');
+        if (st && st.id === id && typeof st.t === 'number') { syncSeen = st.ts || 0; syncTo(st.t); }
+      } catch (e) {}
+      setState('等待播放窗口…（在另一个窗口播放对应视频后，脚本会自动跟随并高亮当前句）');
+    }
+
+    document.getElementById('size').onclick = function () { body.classList.toggle('large'); };
+    document.getElementById('copy').onclick = function () {
+      var t = Array.prototype.map.call(body.querySelectorAll('.tr-line'), function (x) {
+        return x.querySelector('.tr-ts').textContent + ' ' + x.querySelector('.tr-text').textContent;
+      }).join('\n');
+      if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { alert('已复制全文'); });
+    };
+    followBtn.addEventListener('click', function () {
+      follow = !follow;
+      followBtn.textContent = '跟随播放：' + (follow ? '开' : '关');
+      if (!follow) setState('已暂停跟随（点「跟随播放：关」恢复）');
+      else if (syncSeen) setState('已恢复跟随');
+    });
+  }
+
+  function enter(data) {
+    var items = (data && data.items) || (Array.isArray(data) ? data : []);
+    var item = null;
+    for (var i = 0; i < items.length; i++) { if (items[i].id === id) { item = items[i]; break; } }
+    if (!id) { showNoScript('缺少视频编号。'); return; }
+    if (!item) { showNoScript('在私密专区中找不到这条视频。'); return; }
+    if (!item.script) { showNoScript('这条私密视频暂未收录配套脚本。'); return; }
+    render(item);
+  }
+
+  if (!id) { showNoScript('缺少视频编号。'); return; }
+  loadKey().then(function (k) {
+    if (!k) { showGate(); return null; }
+    return fetchRaw().then(function (r) {
+      return decryptWith(k, r).then(enter).catch(function () {
+        /* 缓存的密钥失效（比如口令已更换）：清掉，重新输密码 */
+        try { localStorage.removeItem(LS_KEY); } catch (e) {}
+        showGate();
+      });
+    }).catch(function () { showGate(); });
+  });
+})();
+</script>
+</body>
+</html>
