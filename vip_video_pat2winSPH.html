@@ -185,6 +185,7 @@
 <script src="assets/reset-mail.js"></script>
 <script src="assets/sync.js"></script>
 <script src="assets/bgplay.js"></script>
+<script src="assets/media.js"></script>
 <script>
 (function () {
   'use strict';
@@ -498,15 +499,25 @@
     playerEl.poster = v.coverUrl || '';
     playerEl.dataset.fallback = '0';
     playerEl.onerror = function () {
-      if (playerEl.dataset.fallback === '1' || !v.playUrl) return;
+      if (playerEl.dataset.fallback === '1') return;
       playerEl.dataset.fallback = '1';
+      /* 仅过渡期允许回退旧的带有效期直链；永久源就绪后彻底不走此分支 */
+      if (!window.SPH_MEDIA || !SPH_MEDIA.legacy() || !v.playUrl) {
+        document.getElementById('status').textContent = '视频暂时无法加载，请稍后重试。';
+        return;
+      }
       playerEl.src = v.playUrl;
       playerEl.load();
       var q = playerEl.play(); if (q && q.catch) q.catch(function () {});
     };
-    playerEl.src = 'media/' + v.id + '.mp4';
-    playerEl.load();
-    var p = playerEl.play(); if (p && p.catch) p.catch(function () {});
+    window.SPH_MEDIA.boot().then(function () {
+      playerEl.src = SPH_MEDIA.url(v.id);
+      playerEl.load();
+      var p = playerEl.play(); if (p && p.catch) p.catch(function () {});
+    }).catch(function () {
+      playerEl.src = SPH_MEDIA.url(v.id);
+      playerEl.load();
+    });
     if (wantBg) enableBackground();
     document.getElementById('stage-wrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }

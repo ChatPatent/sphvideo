@@ -70,6 +70,7 @@
 <script src="assets/sync.js"></script>
 <script src="assets/bgplay.js"></script>
 <script src="assets/site-gate.js"></script>
+<script src="assets/media.js"></script>
 <script>
 window.SPH_PLAY_BOOT = function (items) {
   'use strict';
@@ -234,44 +235,50 @@ window.SPH_PLAY_BOOT = function (items) {
   ['seeked', 'play', 'pause', 'ratechange'].forEach(function (ev) {
     player.addEventListener(ev, function () { broadcast(true); highlightDrawer(); });
   });
-  /* 播放源：优先本站自托管文件（与任何外部登录态无关）；文件未就位时临时回退 */
+  /* 播放源：本站永久自托管文件，地址无签名、无有效期；
+     仅在过渡期（data/media.json legacy=true）允许临时回退旧的签名直链。 */
   var srcTries = 0, srcTimer = null, usingLocal = false;
-  function localUrl() { return 'media/' + encodeURIComponent(v.id) + '.mp4'; }
+  function localUrl() {
+    return window.SPH_MEDIA ? SPH_MEDIA.url(v.id) : 'media/' + encodeURIComponent(v.id) + '.mp4';
+  }
   function scheduleRetry() {
     if (srcTimer) return;
-    srcTimer = setTimeout(function () { srcTimer = null; loadSrc(true); }, 25000);
+    srcTimer = setTimeout(function () { srcTimer = null; usingLocal = false; loadSrc(false); }, 25000);
   }
   function cancelRetry() { if (srcTimer) { clearTimeout(srcTimer); srcTimer = null; } }
   function onSrcFail() {
     if (srcTries < 2) {
       srcTries++;
       showStatus('视频暂时无法加载，正在自动重试…', 'warn');
-      setTimeout(function () { loadSrc(true); }, 900);
+      setTimeout(function () { loadSrc(false); }, 900);
     } else {
       showStatus('视频暂时无法加载，请稍后重试。', 'warn');
       scheduleRetry();
     }
   }
-  function loadSrc(force) {
-    if (force && !usingLocal) {
-      showStatus('正在加载视频…', 'loading');
-      window.SPH_GATE.getLink(v.id, true).then(function (u) {
-        if (u) { setSrc(u); } else { onSrcFail(); }
-      }).catch(onSrcFail);
+  function legacyFallback() {
+    if (!window.SPH_MEDIA || !SPH_MEDIA.legacy() || !window.SPH_GATE) {
+      showStatus('视频暂时无法加载，正在自动重试…', 'warn');
+      scheduleRetry();
       return;
     }
+    showStatus('正在加载视频…', 'loading');
+    window.SPH_GATE.getLink(v.id, true).then(function (u) {
+      if (u) { setSrc(u); } else { onSrcFail(); }
+    }).catch(onSrcFail);
+  }
+  function loadSrc(force) {
+    if (force && !usingLocal) { legacyFallback(); return; }
     usingLocal = true;
     showStatus('正在加载视频…', 'loading');
-    setSrc(localUrl());
+    window.SPH_MEDIA.boot().then(function () { setSrc(localUrl()); })
+      .catch(function () { setSrc(localUrl()); });
   }
   player.addEventListener('error', function () {
     if (usingLocal) {
       usingLocal = false;
       srcTries = 0;
-      showStatus('正在加载视频…', 'loading');
-      window.SPH_GATE.getLink(v.id, true).then(function (u) {
-        if (u) { setSrc(u); } else { onSrcFail(); }
-      }).catch(onSrcFail);
+      legacyFallback();
       return;
     }
     onSrcFail();
