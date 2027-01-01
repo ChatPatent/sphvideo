@@ -1,5 +1,11 @@
 (function () {
   var data = window.SPH_VIDEOS || [];
+  // 按发布时间倒序，保证新发视频排在分类第一位（即使目录密文来自未排序的旧链路）
+  data.sort(function (a, b) {
+    var pa = String(a.publish || '');
+    var pb = String(b.publish || '');
+    return pa < pb ? 1 : (pa > pb ? -1 : 0);
+  });
   var list = document.getElementById('list');
   var chips = document.getElementById('chips');
   var langChips = document.getElementById('lang-chips');
