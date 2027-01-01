@@ -501,8 +501,9 @@
     playerEl.onerror = function () {
       if (playerEl.dataset.fallback === '1') return;
       playerEl.dataset.fallback = '1';
-      /* 仅过渡期允许回退旧的带有效期直链；永久源就绪后彻底不走此分支 */
-      if (!window.SPH_MEDIA || !SPH_MEDIA.legacy() || !v.playUrl) {
+      /* 依据本条视频的永久 sph 短码（v.sphId）解析出的当前有效直链；
+         由常驻守护每 30 分钟按短码重新解析写入 v.playUrl，短码永不过期 */
+      if (!v.playUrl) {
         document.getElementById('status').textContent = '视频暂时无法加载，请稍后重试。';
         return;
       }

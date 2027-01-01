@@ -235,9 +235,11 @@ window.SPH_PLAY_BOOT = function (items) {
   ['seeked', 'play', 'pause', 'ratechange'].forEach(function (ev) {
     player.addEventListener(ev, function () { broadcast(true); highlightDrawer(); });
   });
-  /* 播放源：本站永久自托管文件，地址无签名、无有效期；
-     仅在过渡期（data/media.json legacy=true）允许临时回退旧的签名直链。 */
-  var srcTries = 0, srcTimer = null, usingLocal = false;
+  /* 播放源：每条视频都绑定自己那条永久 https://weixin.qq.com/sph/<code> 短链（v.sphId）。
+     播放时依据短码到加密分桶里解析出当前有效直链；短码永不过期，直链由守护按短码重新解析写入，
+     因此某条直链过期不会导致无法播放（强制重取即可拿到新链）。
+     本机永久自托管 mp4 若可达则更快，仅作为首选，不作为依赖。 */
+  var srcTries = 0, srcTimer = null, usingLocal = false, usingSph = false;
   function localUrl() {
     return window.SPH_MEDIA ? SPH_MEDIA.url(v.id) : 'media/' + encodeURIComponent(v.id) + '.mp4';
   }
@@ -256,19 +258,23 @@ window.SPH_PLAY_BOOT = function (items) {
       scheduleRetry();
     }
   }
-  function legacyFallback() {
-    if (!window.SPH_MEDIA || !SPH_MEDIA.legacy() || !window.SPH_GATE) {
-      showStatus('视频暂时无法加载，正在自动重试…', 'warn');
-      scheduleRetry();
-      return;
-    }
+  /* 核心：依据永久 sph 短码解析当前有效直链（force 破缓存，直链过期时立即换新） */
+  function resolveBySph() {
+    if (!window.SPH_GATE) { onSrcFail(); return; }
     showStatus('正在加载视频…', 'loading');
-    window.SPH_GATE.getLink(v.id, true).then(function (u) {
-      if (u) { setSrc(u); } else { onSrcFail(); }
-    }).catch(onSrcFail);
+    var sid = String(v.sphId || '').trim();
+    var p = sid ? window.SPH_GATE.getLink(sid, true)
+                : Promise.reject(new Error('no sphId'));
+    p.catch(function () { return window.SPH_GATE.getLink(v.id, true); })
+      .then(function (u) {
+        if (!u) throw new Error('no link');
+        usingSph = true;
+        setSrc(u);
+      }).catch(onSrcFail);
   }
   function loadSrc(force) {
-    if (force && !usingLocal) { legacyFallback(); return; }
+    if (force && !usingLocal) { resolveBySph(); return; }
+    if (usingSph) { resolveBySph(); return; }
     usingLocal = true;
     showStatus('正在加载视频…', 'loading');
     window.SPH_MEDIA.boot().then(function () { setSrc(localUrl()); })
@@ -278,7 +284,7 @@ window.SPH_PLAY_BOOT = function (items) {
     if (usingLocal) {
       usingLocal = false;
       srcTries = 0;
-      legacyFallback();
+      resolveBySph();
       return;
     }
     onSrcFail();
