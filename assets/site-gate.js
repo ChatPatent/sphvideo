@@ -66,7 +66,9 @@
       base, { name: 'AES-GCM', length: 256 }, true, ['decrypt']);
   }
   async function fetchRaw(file) {
-    var res = await fetch(file, { cache: 'no-store' });
+    // 静态托管 CDN 默认 max-age=600，追加时间戳破边缘缓存，保证刚推送的目录/脚本立即可见
+    var u = String(file || '') + (String(file || '').indexOf('?') >= 0 ? '&' : '?') + 't=' + Date.now();
+    var res = await fetch(u, { cache: 'no-store' });
     if (!res.ok) throw new Error('fetch');
     var raw = b64bytes(await res.text());
     return { salt: raw.slice(0, 16), iv: raw.slice(16, 28), ct: raw.slice(28) };
